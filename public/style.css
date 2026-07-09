@@ -1,0 +1,263 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'Segoe UI', sans-serif;
+  background: #eef2f7;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.oculto { display: none !important; }
+
+/* ---------- Pantalla de entrada ---------- */
+#entrada {
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tarjeta {
+  background: white;
+  padding: 40px;
+  border-radius: 12px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 320px;
+}
+
+.tarjeta h1 { font-size: 22px; text-align: center; color: #1d4ed8; }
+
+.tarjeta input, .tarjeta select {
+  padding: 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 15px;
+}
+
+.tarjeta button {
+  padding: 12px;
+  background: #1d4ed8;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.tarjeta button:hover { background: #1e40af; }
+
+/* ---------- Distribución principal: herramientas | pizarra | panel ----------
+   Flexbox en lugar de grid: si la barra de herramientas está oculta
+   (estudiantes), su espacio lo absorbe la pizarra automáticamente. */
+#app {
+  display: flex;
+  height: 100vh;
+}
+
+/* ---------- Barra de herramientas (solo Prof) ---------- */
+#herramientas {
+  width: 64px;
+  flex-shrink: 0;
+  background: white;
+  border-right: 1px solid #dbe2ea;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: 16px;
+}
+
+.herramienta {
+  width: 44px;
+  height: 44px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: white;
+  font-size: 20px;
+  cursor: pointer;
+  color: #1d4ed8;
+}
+
+.herramienta:hover { background: #eff6ff; }
+.herramienta.activa { background: #1d4ed8; color: white; }
+
+/* ---------- Pizarra ---------- */
+#zonaPizarra {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow: auto;
+}
+
+#pizarra {
+  background: white;
+  border: 1px solid #dbe2ea;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* ---------- Panel derecho ---------- */
+#panel {
+  width: 340px;
+  flex-shrink: 0;
+  background: white;
+  border-left: 1px solid #dbe2ea;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Videos de la llamada */
+#videos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 8px;
+}
+
+.video-caja {
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0f172a;
+}
+
+.video-caja video {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  display: block;
+}
+
+.video-caja .etiqueta {
+  position: absolute;
+  bottom: 4px;
+  left: 6px;
+  color: white;
+  font-size: 12px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+/* Lista de participantes */
+#participantes {
+  border-top: 1px solid #dbe2ea;
+  padding: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.participante {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.participante:hover { background: #f1f5f9; }
+
+.participante .nombre { flex: 1; }
+
+.participante button {
+  border: none;
+  background: none;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+/* Chat */
+#chat {
+  flex: 1;
+  border-top: 1px solid #dbe2ea;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+#mensajes {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mensaje { font-size: 14px; }
+.mensaje .autor { font-weight: 600; color: #1d4ed8; }
+
+#formChat {
+  display: flex;
+  gap: 6px;
+  padding: 10px;
+  border-top: 1px solid #dbe2ea;
+}
+
+#formChat input {
+  flex: 1;
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 20px;
+  font-size: 14px;
+}
+
+#formChat button {
+  width: 38px;
+  height: 38px;
+  border: none;
+  border-radius: 50%;
+  background: #1d4ed8;
+  color: white;
+  cursor: pointer;
+}
+
+/* ---------- Teléfonos (pizarra #2: estudiantes en Phone) ----------
+   En pantallas angostas el diseño de 3 columnas no cabe:
+   se apila en columna -> herramientas arriba, pizarra, y panel abajo. */
+@media (max-width: 800px) {
+  #app {
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh; /* altura real en móviles (descuenta la barra del navegador) */
+  }
+
+  #herramientas {
+    width: auto;
+    flex-direction: row;
+    justify-content: center;
+    padding: 8px;
+    border-right: none;
+    border-bottom: 1px solid #dbe2ea;
+  }
+
+  #zonaPizarra {
+    flex: 0 0 auto;
+    padding: 8px;
+  }
+
+  #pizarra {
+    width: 100%;
+    height: auto; /* conserva la proporción 900x600 */
+  }
+
+  #panel {
+    width: auto;
+    flex: 1;
+    border-left: none;
+    border-top: 1px solid #dbe2ea;
+    min-height: 0;
+  }
+
+  #participantes {
+    max-height: 120px;
+  }
+}

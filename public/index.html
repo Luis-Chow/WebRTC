@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pizarra Electrónica — WebRTC</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Pantalla de entrada: nombre y rol antes de conectarse -->
+  <div id="entrada">
+    <div class="tarjeta">
+      <h1>Pizarra Electrónica</h1>
+      <input id="nombre" type="text" placeholder="Tu nombre" maxlength="20">
+      <select id="rol">
+        <option value="prof">Profesor</option>
+        <option value="estud">Estudiante</option>
+      </select>
+      <button id="btnEntrar">Entrar</button>
+    </div>
+  </div>
+
+  <!-- Aplicación principal -->
+  <div id="app" class="oculto">
+
+    <!-- Barra de herramientas: solo visible para el Profesor -->
+    <div id="herramientas">
+      <button class="herramienta" data-tipo="circulo"   title="Dibuja círculo">○</button>
+      <button class="herramienta" data-tipo="cuadrado"  title="Dibuja cuadrado">□</button>
+      <button class="herramienta" data-tipo="triangulo" title="Dibuja triángulo">△</button>
+      <button class="herramienta" data-tipo="texto"     title="Texto">T</button>
+      <button class="herramienta" data-tipo="linea"     title="Dibuja línea">╱</button>
+      <button class="herramienta" data-tipo="pincel"    title="Pincel libre">✏️</button>
+      <button class="herramienta" data-tipo="borrador"  title="Borrador">🧽</button>
+      <button class="herramienta" id="btnImagen"        title="Inserta imagen">🖼️</button>
+      <input id="archivoImagen" type="file" accept="image/*" class="oculto">
+    </div>
+
+    <!-- La pizarra -->
+    <div id="zonaPizarra">
+      <canvas id="pizarra" width="900" height="600"></canvas>
+    </div>
+
+    <!-- Panel derecho: videos, participantes y chat -->
+    <div id="panel">
+      <div id="videos"></div>
+      <div id="participantes"></div>
+      <div id="chat">
+        <div id="mensajes"></div>
+        <form id="formChat">
+          <input id="textoChat" type="text" placeholder="Escribe un mensaje..." autocomplete="off">
+          <button type="submit">➤</button>
+        </form>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="client.js"></script>
+</body>
+</html>
