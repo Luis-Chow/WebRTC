@@ -49,9 +49,9 @@ body {
 
 .tarjeta button:hover { background: #1e40af; }
 
-/* ---------- Distribución principal: herramientas | pizarra | panel ----------
-   Flexbox en lugar de grid: si la barra de herramientas está oculta
-   (estudiantes), su espacio lo absorbe la pizarra automáticamente. */
+/* ---------- Distribucion principal: herramientas | pizarra | panel ----------
+   Flexbox en lugar de grid: si la barra de herramientas esta oculta
+   (estudiantes), su espacio lo absorbe la pizarra automaticamente. */
 #app {
   display: flex;
   height: 100vh;
@@ -220,14 +220,14 @@ body {
   cursor: pointer;
 }
 
-/* ---------- Teléfonos (pizarra #2: estudiantes en Phone) ----------
+/* ---------- Telefonos (pizarra #2: estudiantes en Phone) ----------
    En pantallas angostas el diseño de 3 columnas no cabe:
    se apila en columna -> herramientas arriba, pizarra, y panel abajo. */
 @media (max-width: 800px) {
   #app {
     flex-direction: column;
     height: 100vh;
-    height: 100dvh; /* altura real en móviles (descuenta la barra del navegador) */
+    height: 100dvh; /* altura real en moviles (descuenta la barra del navegador) */
   }
 
   #herramientas {
@@ -246,7 +246,7 @@ body {
 
   #pizarra {
     width: 100%;
-    height: auto; /* conserva la proporción 900x600 */
+    height: auto; /* conserva la proporcion 900x600 */
   }
 
   #panel {

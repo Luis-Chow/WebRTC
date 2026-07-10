@@ -1,29 +1,20 @@
-// ============================================================================
-// CLIENTE: videollamada WebRTC (pizarra #1) + pizarra electrónica (pizarra #2)
-// ============================================================================
+const socket = io(); // conexion con el Signaling Server
 
-const socket = io(); // conexión con el Signaling Server
-
-// STUN le dice a cada PC cuál es su IP/puerto público (flecha "IP/Port" de la
-// pizarra #1). En la misma red local basta con esto: los peers se encuentran
-// directo. TURN (el relay de la pizarra #1) solo haría falta en redes que
-// bloquean la conexión directa; se agregaría aquí con sus credenciales.
 const configuracionICE = {
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
 };
 
 let miNombre = '';
 let miRol = 'estud';
-let miStream = null;      // mi cámara + micrófono
+let miStream = null;      // mi camara + microfono
 const conexiones = {};    // id del peer -> RTCPeerConnection (una por cada par)
 const nombres = {};       // id -> nombre (para etiquetar los videos)
-const silenciados = new Set(); // peers cuyo audio silencié SOLO para mí (bocina)
-let ensordecido = false;       // ensordecer: dejar de oír a TODOS (solo me afecta a mí)
-let audioPendiente = false;    // hay videos cuyo audio quedó bloqueado por el autoplay
+let ensordecido = false;       // no oigo al aula (yo mismo, o impuesto por el profesor)
+let audioPendiente = false;    // hay videos cuyo audio quedo bloqueado por el autoplay
 
-// El navegador permite el audio después de la primera interacción del usuario.
+// El navegador permite el audio despues de la primera interaccion del usuario.
 // En el primer clic (el que sea) re-aplicamos el silencio correcto a todos los
-// videos. Este listener corre DESPUÉS del botón que se haya pulsado, así que
+// videos. Este listener corre DESPUES del boton que se haya pulsado, asi que
 // siempre ve el estado ya actualizado de ensordecido/bocinas.
 document.addEventListener('click', () => {
   if (!audioPendiente) return;
@@ -49,7 +40,7 @@ document.getElementById('btnEntrar').addEventListener('click', async () => {
     );
   }
 
-  // Pido cámara y micrófono ANTES de entrar, para que las pistas
+  // Pido camara y microfono ANTES de entrar, para que las pistas
   // (tracks) ya existan cuando creemos las conexiones entre pares.
   try {
     miStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
@@ -69,11 +60,11 @@ document.getElementById('btnEntrar').addEventListener('click', async () => {
 });
 
 // ============================================================
-// 2. SEÑALIZACIÓN — el "apretón de manos" de la pizarra #1
+// 2. SEÑALIZACION — el "apreton de manos" de la pizarra #1
 // ============================================================
 
-// El servidor me dice quiénes ya estaban en la sala:
-// yo les envío una OFERTA a cada uno = ① "solicita conexión"
+// El servidor me dice quienes ya estaban en la sala:
+// yo les envio una OFERTA a cada uno = ① "solicita conexion"
 socket.on('usuarios-existentes', (usuarios) => {
   usuarios.forEach(async (u) => {
     const pc = crearConexion(u.id);
@@ -83,8 +74,8 @@ socket.on('usuarios-existentes', (usuarios) => {
   });
 });
 
-// Alguien nuevo me envió una oferta:
-// le devuelvo una RESPUESTA = ② "acepta conexión"
+// Alguien nuevo me envio una oferta:
+// le devuelvo una RESPUESTA = ② "acepta conexion"
 socket.on('oferta', async ({ de, descripcion }) => {
   const pc = crearConexion(de);
   await pc.setRemoteDescription(descripcion);
@@ -93,13 +84,13 @@ socket.on('oferta', async ({ de, descripcion }) => {
   socket.emit('respuesta', { para: de, descripcion: respuesta });
 });
 
-// El otro peer aceptó mi oferta: guardo su descripción y queda "establecido el vínculo"
+// El otro peer acepto mi oferta: guardo su descripcion y queda "establecido el vinculo"
 socket.on('respuesta', async ({ de, descripcion }) => {
   await conexiones[de].setRemoteDescription(descripcion);
 });
 
 // Candidatos ICE: cada ruta posible (IP/puerto) que un peer descubre
-// se la comparte al otro a través del servidor de señalización.
+// se la comparte al otro a traves del servidor de señalizacion.
 socket.on('candidato-ice', async ({ de, candidato }) => {
   const pc = conexiones[de];
   if (!pc) return;
@@ -119,7 +110,7 @@ socket.on('usuario-salio', (id) => {
   if (caja) caja.remove();
 });
 
-// Crea la conexión entre pares con un usuario específico
+// Crea la conexion entre pares con un usuario especifico
 function crearConexion(idPeer) {
   const pc = new RTCPeerConnection(configuracionICE);
   conexiones[idPeer] = pc;
@@ -127,7 +118,7 @@ function crearConexion(idPeer) {
   // Su cajita de video aparece desde ya (oscura) para ver el progreso
   agregarVideo(idPeer, null, (nombres[idPeer] || 'Participante') + ' (conectando...)', false);
 
-  // Diagnóstico: el estado de la conexión entre pares, visible en la etiqueta
+  // Diagnostico: el estado de la conexion entre pares, visible en la etiqueta
   pc.onconnectionstatechange = () => {
     console.log('Conexión con', nombres[idPeer] || idPeer, '->', pc.connectionState);
     const etiqueta = document.getElementById('etiqueta-' + idPeer);
@@ -139,10 +130,10 @@ function crearConexion(idPeer) {
     }
   };
 
-  // Agrego MIS pistas de video y audio: esto es lo que el otro peer recibirá
+  // Agrego MIS pistas de video y audio: esto es lo que el otro peer recibira
   miStream.getTracks().forEach((pista) => pc.addTrack(pista, miStream));
 
-  // Cada vez que ICE descubre una ruta, se la envío al otro peer
+  // Cada vez que ICE descubre una ruta, se la envio al otro peer
   pc.onicecandidate = (evento) => {
     if (evento.candidate) {
       socket.emit('candidato-ice', { para: idPeer, candidato: evento.candidate });
@@ -172,9 +163,9 @@ function agregarVideo(id, stream, etiqueta, esLocal) {
     video.id = 'video-' + id;
     video.autoplay = true;
     video.playsInline = true;
-    // mi propio video va silenciado para no oírme (eco); los remotos
-    // según el ensordecido o su bocina individual
-    video.muted = esLocal || ensordecido || silenciados.has(id);
+    // mi propio video va silenciado para no oirme (eco);
+    // los remotos dependen del estado de ensordecido
+    video.muted = esLocal || ensordecido;
 
     const nombre = document.createElement('span');
     nombre.className = 'etiqueta';
@@ -190,11 +181,11 @@ function agregarVideo(id, stream, etiqueta, esLocal) {
     // stream reinicia el elemento y aborta el play() anterior — lo evitamos
     if (video.srcObject !== stream) video.srcObject = stream;
     if (!esLocal) {
-      video.muted = ensordecido || silenciados.has(id);
+      video.muted = ensordecido;
       video.play().catch(() => {
-        // Chrome/Edge bloquean reproducir CON AUDIO sin interacción del
+        // Chrome/Edge bloquean reproducir CON AUDIO sin interaccion del
         // usuario, pero SIN audio siempre se permite: el video se ve de
-        // inmediato y el primer clic reactivará el sonido (aplicarSilencios).
+        // inmediato y el primer clic reactivara el sonido (aplicarSilencios).
         console.warn('Autoplay con audio bloqueado para', id, '- sonido tras el primer clic');
         video.muted = true;
         video.play().catch(() => {});
@@ -229,25 +220,31 @@ socket.on('lista-usuarios', (lista) => {
     fila.appendChild(icono);
     fila.appendChild(nombre);
 
-    // Bocina: silencia el audio de OTRO participante solo en mi PC
-    if (!esYo) {
+    // Bocina: si soy profesor, es el boton de quitar/devolver la ESCUCHA a ese
+    // participante (al quitarla, ese estudiante deja de oir a toda el aula).
+    // Los estudiantes solo ven el estado de escucha de los demas.
+    if (!esYo && miRol === 'prof') {
       const btnBocina = document.createElement('button');
-      btnBocina.textContent = silenciados.has(u.id) ? '🔇' : '🔊';
-      btnBocina.title = 'Silenciar a este participante para mí';
+      btnBocina.textContent = u.audioEncendido ? '🔊' : '🔇';
+      btnBocina.title = u.audioEncendido
+        ? 'Quitarle la escucha: dejará de oír al aula'
+        : 'Devolverle la escucha';
       btnBocina.addEventListener('click', () => {
-        if (silenciados.has(u.id)) silenciados.delete(u.id);
-        else silenciados.add(u.id);
-        aplicarSilencios();
-        btnBocina.textContent = silenciados.has(u.id) ? '🔇' : '🔊';
+        socket.emit('cambiar-audio-usuario', { id: u.id, encendido: !u.audioEncendido });
       });
       fila.appendChild(btnBocina);
+    } else if (!esYo) {
+      const estadoAudio = document.createElement('span');
+      estadoAudio.textContent = u.audioEncendido ? '🔊' : '🔇';
+      fila.appendChild(estadoAudio);
     }
 
-    // Micrófono: en mi fila es un botón para apagar/encender MI mic;
-    // si soy profesor, en las filas de los demás es un botón para silenciarlos;
-    // en cualquier otro caso solo muestra el estado que reportó ese usuario.
+    // Microfono: en mi fila es un boton para apagar/encender MI mic;
+    // si soy profesor, en las filas de los demas es el boton que silencia
+    // PARA TODA EL AULA (apaga el mic en origen) y lo reactiva;
+    // en cualquier otro caso solo muestra el estado que reporto ese usuario.
     if (esYo) {
-      // Ensordecer: dejar de oír a todos (solo me afecta a mí)
+      // Ensordecer: dejar de oir a todos (solo me afecta a mi)
       const btnEnsordecer = document.createElement('button');
       btnEnsordecer.textContent = ensordecido ? '🔇' : '🔊';
       btnEnsordecer.title = 'Ensordecer: dejar de oír a todos';
@@ -255,6 +252,7 @@ socket.on('lista-usuarios', (lista) => {
         ensordecido = !ensordecido;
         aplicarSilencios();
         btnEnsordecer.textContent = ensordecido ? '🔇' : '🔊';
+        socket.emit('estado-audio', !ensordecido); // para el icono en el panel de todos
       });
       fila.appendChild(btnEnsordecer);
 
@@ -263,12 +261,12 @@ socket.on('lista-usuarios', (lista) => {
       btnMic.title = 'Encender/apagar mi micrófono';
       btnMic.addEventListener('click', () => {
         const pista = miStream.getAudioTracks()[0];
-        pista.enabled = !pista.enabled; // apaga la pista: el otro peer deja de oírme
+        pista.enabled = !pista.enabled; // apaga la pista: el otro peer deja de oirme
         socket.emit('estado-mic', pista.enabled);
       });
       fila.appendChild(btnMic);
     } else if (miRol === 'prof') {
-      // Como profesor puedo apagar Y reencender el micrófono del participante
+      // Como profesor puedo apagar Y reencender el microfono del participante
       const btnMic = document.createElement('button');
       btnMic.textContent = u.micEncendido ? '🎤' : '⛔';
       btnMic.title = u.micEncendido ? 'Silenciar su micrófono' : 'Reactivar su micrófono';
@@ -285,31 +283,38 @@ socket.on('lista-usuarios', (lista) => {
     contenedor.appendChild(fila);
 
     // Actualizo la etiqueta de su video solo si ya estamos conectados
-    // (si sigue "conectando..." o falló, ese estado debe seguir visible)
+    // (si sigue "conectando..." o fallo, ese estado debe seguir visible)
     const etiqueta = document.getElementById('etiqueta-' + u.id);
     const pc = conexiones[u.id];
     if (etiqueta && pc && pc.connectionState === 'connected') etiqueta.textContent = u.nombre;
   });
 });
 
-// Aplica a todos los videos remotos el ensordecido y las bocinas individuales.
-// Única "fuente de la verdad" del silencio: siempre se calcula desde cero.
+// Aplica el ensordecido a todos los videos remotos.
+// Unica "fuente de la verdad" del silencio: siempre se calcula desde cero.
 function aplicarSilencios() {
   document.querySelectorAll('#videos video').forEach((video) => {
     const id = video.id.replace('video-', '');
     if (id === 'yo') return; // mi video siempre queda silenciado (eco)
-    video.muted = ensordecido || silenciados.has(id);
+    video.muted = ensordecido;
     if (video.paused && video.srcObject) video.play().catch(() => {});
   });
 }
 
-// El profesor cambió mi micrófono (apagar o reactivar): aplico y aviso a todos
+// El profesor cambio mi microfono (apagar o reactivar): aplico y aviso a todos
 socket.on('cambiaron-tu-mic', (encendido) => {
   const pista = miStream && miStream.getAudioTracks()[0];
   if (pista) {
     pista.enabled = encendido;
     socket.emit('estado-mic', encendido);
   }
+});
+
+// El profesor cambio mi ESCUCHA (quitar o devolver): aplico y aviso a todos
+socket.on('cambiaron-tu-audio', (encendido) => {
+  ensordecido = !encendido;
+  aplicarSilencios();
+  socket.emit('estado-audio', encendido);
 });
 
 // ============================================================
@@ -336,28 +341,23 @@ socket.on('chat', ({ nombre, texto }) => {
   div.appendChild(autor);
   div.appendChild(document.createTextNode(texto));
   mensajes.appendChild(div);
-  mensajes.scrollTop = mensajes.scrollHeight; // baja al último mensaje
+  mensajes.scrollTop = mensajes.scrollHeight; // baja al ultimo mensaje
 });
 
 // ============================================================
-// 5. PIZARRA ELECTRÓNICA (pizarra #2)
-//
-// El Prof dibuja arrastrando el mouse. Cada figura terminada se envía
-// por el socket y todos los demás la dibujan en su propio canvas.
-// Guardamos todas las figuras en un arreglo para poder redibujar
-// (necesario para la vista previa mientras se arrastra).
+// 5. PIZARRA ELECTRONICA
 // ============================================================
 const canvas = document.getElementById('pizarra');
 const ctx = canvas.getContext('2d');
 
 let herramienta = null;   // 'circulo' | 'cuadrado' | 'triangulo' | 'texto' | 'linea' | 'pincel'
-let inicio = null;        // punto donde empezó el arrastre
+let inicio = null;        // punto donde empezo el arrastre
 let trazo = null;         // puntos del pincel/borrador mientras se arrastra
 let tipoTrazo = null;     // 'pincel' o 'borrador'
 const figuras = [];       // todo lo dibujado
 const cacheImagenes = {}; // dataURL -> objeto Image ya cargado
 
-// Selección de herramienta
+// Seleccion de herramienta
 document.querySelectorAll('.herramienta[data-tipo]').forEach((boton) => {
   boton.addEventListener('click', () => {
     herramienta = boton.dataset.tipo;
@@ -376,12 +376,12 @@ document.getElementById('archivoImagen').addEventListener('change', (evento) => 
   if (!archivo) return;
 
   // FileReader convierte la imagen a dataURL (texto base64)
-  // para poder enviarla por el socket a los demás.
+  // para poder enviarla por el socket a los demas.
   const lector = new FileReader();
   lector.onload = () => {
     const img = new Image();
     img.onload = () => {
-      // La escalo para que quepa (máximo 300px) conservando la proporción
+      // La escalo para que quepa (maximo 300px) conservando la proporcion
       const escala = Math.min(300 / img.width, 300 / img.height, 1);
       const ancho = img.width * escala;
       const alto = img.height * escala;
@@ -400,7 +400,7 @@ document.getElementById('archivoImagen').addEventListener('change', (evento) => 
   evento.target.value = ''; // permite volver a elegir el mismo archivo
 });
 
-// Convierte la posición del mouse a coordenadas del canvas
+// Convierte la posicion del mouse a coordenadas del canvas
 // (el canvas puede estar escalado por CSS, por eso la regla de tres)
 function posicionEnCanvas(evento) {
   const rect = canvas.getBoundingClientRect();
@@ -457,7 +457,7 @@ canvas.addEventListener('mousemove', (evento) => {
 });
 
 canvas.addEventListener('mouseup', (evento) => {
-  // Al soltar el pincel/borrador, el trazo completo se publica a los demás
+  // Al soltar el pincel/borrador, el trazo completo se publica a los demas
   if (trazo) {
     if (trazo.length > 1) publicarFigura({ tipo: tipoTrazo, puntos: trazo });
     trazo = null;
@@ -470,7 +470,7 @@ canvas.addEventListener('mouseup', (evento) => {
   inicio = null;
 });
 
-// Guarda la figura, la dibuja y la envía a los demás
+// Guarda la figura, la dibuja y la envia a los demas
 function publicarFigura(figura) {
   figuras.push(figura);
   redibujarTodo();
@@ -494,7 +494,7 @@ function redibujarTodo() {
   figuras.forEach(dibujarFigura);
 }
 
-// Dibuja UNA figura según su tipo
+// Dibuja UNA figura segun su tipo
 function dibujarFigura(f) {
   ctx.strokeStyle = '#1d4ed8';
   ctx.fillStyle = '#1d4ed8';
@@ -502,7 +502,7 @@ function dibujarFigura(f) {
 
   switch (f.tipo) {
     case 'circulo': {
-      // centro donde empezó el arrastre, radio hasta donde soltó
+      // centro donde empezo el arrastre, radio hasta donde solto
       const radio = Math.hypot(f.x1 - f.x0, f.y1 - f.y0);
       ctx.beginPath();
       ctx.arc(f.x0, f.y0, radio, 0, Math.PI * 2);
@@ -513,7 +513,7 @@ function dibujarFigura(f) {
       ctx.strokeRect(f.x0, f.y0, f.x1 - f.x0, f.y1 - f.y0);
       break;
     case 'triangulo':
-      // vértice arriba al centro, base abajo
+      // vertice arriba al centro, base abajo
       ctx.beginPath();
       ctx.moveTo((f.x0 + f.x1) / 2, f.y0);
       ctx.lineTo(f.x1, f.y1);

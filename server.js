@@ -1,11 +1,5 @@
 // ============================================================================
-// SERVIDOR DE SEÑALIZACIÓN (Signaling Server) — pizarra #1
-//
-// Este servidor NO transmite video ni audio. Su único trabajo es "presentar"
-// a los peers: reenvía la oferta (① solicita conexión), la respuesta
-// (② acepta conexión) y los candidatos ICE para que los dos navegadores
-// negocien su propia conexión directa entre pares.
-// También sincroniza la pizarra, el chat y la lista de participantes.
+// SERVIDOR DE SEÑALIZACION
 // ============================================================================
 const express = require('express');
 const http = require('http');
@@ -13,7 +7,7 @@ const { Server } = require('socket.io');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { maxHttpBufferSize: 10e6 }); // 10 MB para imágenes de la pizarra
+const io = new Server(server, { maxHttpBufferSize: 10e6 }); // 10 MB para imagenes de la pizarra
 
 app.use(express.static('public'));
 
@@ -24,9 +18,9 @@ io.on('connection', (socket) => {
 
   // Un cliente entra a la sala con su nombre y rol (prof / estudiante)
   socket.on('entrar', ({ nombre, rol }) => {
-    usuarios[socket.id] = { nombre, rol, micEncendido: true };
+    usuarios[socket.id] = { nombre, rol, micEncendido: true, audioEncendido: true };
 
-    // Le digo quiénes ya estaban: él les enviará una oferta a cada uno ①
+    // Le digo quienes ya estaban: el les enviara una oferta a cada uno ①
     socket.emit('usuarios-existentes', listaDeUsuarios(socket.id));
 
     // Le mando todo lo que ya se ha dibujado en la pizarra
@@ -36,7 +30,7 @@ io.on('connection', (socket) => {
     io.emit('lista-usuarios', listaDeUsuarios());
   });
 
-  // ---- Señalización WebRTC: solo reenviamos el mensaje al destinatario ----
+  // ---- Señalizacion WebRTC: solo reenviamos el mensaje al destinatario ----
   socket.on('oferta', ({ para, descripcion }) => {
     io.to(para).emit('oferta', { de: socket.id, descripcion });
   });
@@ -61,7 +55,7 @@ io.on('connection', (socket) => {
     if (usuario) io.emit('chat', { nombre: usuario.nombre, texto });
   });
 
-  // ---- Estado del micrófono (para el icono en el panel de participantes) ----
+  // ---- Estado del microfono (para el icono en el panel de participantes) ----
   socket.on('estado-mic', (encendido) => {
     if (usuarios[socket.id]) {
       usuarios[socket.id].micEncendido = encendido;
@@ -69,11 +63,26 @@ io.on('connection', (socket) => {
     }
   });
 
-  // ---- El profesor puede apagar o reencender el micrófono de un estudiante ----
+  // ---- Estado de la escucha (para el icono de bocina en el panel) ----
+  socket.on('estado-audio', (encendido) => {
+    if (usuarios[socket.id]) {
+      usuarios[socket.id].audioEncendido = encendido;
+      io.emit('lista-usuarios', listaDeUsuarios());
+    }
+  });
+
+  // ---- El profesor puede apagar o reencender el microfono de un estudiante ----
   // (el servidor valida el rol: un estudiante no puede mutear a nadie)
   socket.on('cambiar-mic-usuario', ({ id, encendido }) => {
     const yo = usuarios[socket.id];
     if (yo && yo.rol === 'prof') io.to(id).emit('cambiaron-tu-mic', encendido);
+  });
+
+  // ---- El profesor puede quitar o devolver la ESCUCHA a un estudiante ----
+  // (quitarla = ese estudiante deja de oir a toda el aula)
+  socket.on('cambiar-audio-usuario', ({ id, encendido }) => {
+    const yo = usuarios[socket.id];
+    if (yo && yo.rol === 'prof') io.to(id).emit('cambiaron-tu-audio', encendido);
   });
 
   socket.on('disconnect', () => {
@@ -83,7 +92,7 @@ io.on('connection', (socket) => {
   });
 });
 
-// Devuelve la lista de usuarios como arreglo; puede excluir a uno (el recién llegado)
+// Devuelve la lista de usuarios como arreglo; puede excluir a uno (el recien llegado)
 function listaDeUsuarios(exceptoId) {
   return Object.entries(usuarios)
     .filter(([id]) => id !== exceptoId)
