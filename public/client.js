@@ -350,10 +350,12 @@ socket.on('chat', ({ nombre, texto }) => {
 const canvas = document.getElementById('pizarra');
 const ctx = canvas.getContext('2d');
 
-let herramienta = null;   // 'circulo' | 'cuadrado' | 'triangulo' | 'texto' | 'linea' | 'pincel'
+let herramienta = null;   // 'mano' | 'circulo' | 'cuadrado' | 'triangulo' | 'texto' | 'linea' | 'pincel' | 'borrador'
 let inicio = null;        // punto donde empezo el arrastre
 let trazo = null;         // puntos del pincel/borrador mientras se arrastra
 let tipoTrazo = null;     // 'pincel' o 'borrador'
+let seleccion = null;     // figura agarrada con la mano
+let arrastre = null;      // { modo: 'mover' | 'tamano', x, y } ultimo punto del arrastre
 const figuras = [];       // todo lo dibujado
 const cacheImagenes = {}; // dataURL -> objeto Image ya cargado
 
@@ -363,6 +365,9 @@ document.querySelectorAll('.herramienta[data-tipo]').forEach((boton) => {
     herramienta = boton.dataset.tipo;
     document.querySelectorAll('.herramienta').forEach((b) => b.classList.remove('activa'));
     boton.classList.add('activa');
+    seleccion = null; // al cambiar de herramienta se suelta la figura agarrada
+    canvas.style.cursor = herramienta === 'mano' ? 'grab' : 'crosshair';
+    redibujarTodo();
   });
 });
 
@@ -415,6 +420,32 @@ canvas.addEventListener('mousedown', (evento) => {
 
   const punto = posicionEnCanvas(evento);
 
+  // La mano: agarrar una figura para moverla, estirarla o rotarla
+  if (herramienta === 'mano') {
+    // primero pruebo las manijas de la seleccion actual: rotar y estirar
+    if (seleccion && enManijaRotacion(seleccion, punto)) {
+      arrastre = { modo: 'rotar', x: punto.x, y: punto.y };
+      return;
+    }
+    if (seleccion && enTirador(seleccion, punto)) {
+      arrastre = { modo: 'tamano', x: punto.x, y: punto.y };
+      return;
+    }
+    // luego busco que figura esta bajo el clic, de la mas reciente a la mas vieja
+    seleccion = null;
+    for (let i = figuras.length - 1; i >= 0; i--) {
+      if (figuras[i].tipo === 'borrador') continue; // los trazos de borrador no se agarran
+      // si la figura esta rotada, "des-roto" el clic antes de comparar con su caja
+      if (dentroDeCaja(puntoLocal(figuras[i], punto), cajaDeFigura(figuras[i]))) {
+        seleccion = figuras[i];
+        arrastre = { modo: 'mover', x: punto.x, y: punto.y };
+        break;
+      }
+    }
+    redibujarTodo(); // muestra (o quita) el marco de seleccion
+    return;
+  }
+
   // El texto no se arrastra: se escribe donde se hizo clic
   if (herramienta === 'texto') {
     const texto = prompt('Texto:');
@@ -435,6 +466,28 @@ canvas.addEventListener('mousedown', (evento) => {
 
 // Vista previa mientras se arrastra: redibujo todo + la figura temporal
 canvas.addEventListener('mousemove', (evento) => {
+  // Mano: muevo, estiro o roto la figura agarrada segun el modo del arrastre
+  if (arrastre && seleccion) {
+    const punto = posicionEnCanvas(evento);
+    if (arrastre.modo === 'rotar') {
+      // angulo desde el centro de la figura hacia el mouse;
+      // el +90° es porque la manija descansa ARRIBA del centro
+      const c = cajaDeFigura(seleccion);
+      seleccion.rot = Math.atan2(punto.y - (c.y + c.h / 2), punto.x - (c.x + c.w / 2)) + Math.PI / 2;
+    } else if (arrastre.modo === 'mover') {
+      moverFigura(seleccion, punto.x - arrastre.x, punto.y - arrastre.y);
+    } else {
+      // tamano: el arrastre se traduce al marco local (sin rotacion) de la figura
+      const pl = puntoLocal(seleccion, punto);
+      const al = puntoLocal(seleccion, arrastre);
+      escalarFigura(seleccion, pl.x - al.x, pl.y - al.y);
+    }
+    arrastre.x = punto.x;
+    arrastre.y = punto.y;
+    redibujarTodo();
+    return;
+  }
+
   // Pincel/borrador: dibujo solo el segmento nuevo (no hace falta redibujar todo)
   if (trazo) {
     const punto = posicionEnCanvas(evento);
@@ -457,6 +510,13 @@ canvas.addEventListener('mousemove', (evento) => {
 });
 
 canvas.addEventListener('mouseup', (evento) => {
+  // Al soltar la mano, la figura ya editada se publica a los demas
+  if (arrastre && seleccion) {
+    socket.emit('figura-editada', seleccion);
+    arrastre = null; // la figura sigue seleccionada, lista para otro ajuste
+    return;
+  }
+
   // Al soltar el pincel/borrador, el trazo completo se publica a los demas
   if (trazo) {
     if (trazo.length > 1) publicarFigura({ tipo: tipoTrazo, puntos: trazo });
@@ -470,8 +530,10 @@ canvas.addEventListener('mouseup', (evento) => {
   inicio = null;
 });
 
-// Guarda la figura, la dibuja y la envia a los demas
+// Guarda la figura, la dibuja y la envia a los demas.
+// El id unico permite despues referirse a ella para moverla o estirarla.
 function publicarFigura(figura) {
+  figura.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   figuras.push(figura);
   redibujarTodo();
   socket.emit('figura', figura);
@@ -480,6 +542,13 @@ function publicarFigura(figura) {
 // Llega una figura dibujada por otro usuario
 socket.on('figura', (figura) => {
   figuras.push(figura);
+  redibujarTodo();
+});
+
+// Otro usuario movio o redimensiono una figura: la reemplazo por su id
+socket.on('figura-editada', (figura) => {
+  const indice = figuras.findIndex((f) => f.id === figura.id);
+  if (indice !== -1) figuras[indice] = figura;
   redibujarTodo();
 });
 
@@ -492,10 +561,172 @@ socket.on('historial-pizarra', (historial) => {
 function redibujarTodo() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   figuras.forEach(dibujarFigura);
+  dibujarSeleccion();
+}
+
+// Marco punteado + tirador de tamano + manija de rotacion de la seleccion.
+// El marco se dibuja rotado igual que la figura, para que la envuelva siempre.
+function dibujarSeleccion() {
+  if (!seleccion || herramienta !== 'mano') return;
+  const c = cajaDeFigura(seleccion);
+  const cx = c.x + c.w / 2;
+  const cy = c.y + c.h / 2;
+
+  ctx.save();
+  if (seleccion.rot) {
+    ctx.translate(cx, cy);
+    ctx.rotate(seleccion.rot);
+    ctx.translate(-cx, -cy);
+  }
+
+  ctx.strokeStyle = '#f59e0b';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 4]);
+  ctx.strokeRect(c.x - 4, c.y - 4, c.w + 8, c.h + 8);
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(c.x + c.w - 2, c.y + c.h - 2, 10, 10); // tirador de tamano
+
+  // manija de rotacion: palito + circulo arriba del marco
+  ctx.beginPath();
+  ctx.moveTo(cx, c.y - 4);
+  ctx.lineTo(cx, c.y - 18);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, c.y - 24, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// ------------------------------------------------------------
+// Geometria de la mano: caja envolvente, mover y estirar
+// ------------------------------------------------------------
+
+// Caja envolvente {x, y, w, h} de una figura: el rectangulo que la contiene
+function cajaDeFigura(f) {
+  switch (f.tipo) {
+    case 'circulo': {
+      const radio = Math.hypot(f.x1 - f.x0, f.y1 - f.y0);
+      return { x: f.x0 - radio, y: f.y0 - radio, w: radio * 2, h: radio * 2 };
+    }
+    case 'pincel':
+    case 'borrador': {
+      const xs = f.puntos.map((p) => p.x);
+      const ys = f.puntos.map((p) => p.y);
+      const x = Math.min(...xs);
+      const y = Math.min(...ys);
+      return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+    }
+    case 'texto': {
+      const tam = f.tam || 22;
+      ctx.font = tam + 'px sans-serif';
+      return { x: f.x0, y: f.y0 - tam, w: ctx.measureText(f.texto).width, h: tam * 1.2 };
+    }
+    case 'imagen':
+      return { x: f.x0, y: f.y0, w: f.ancho, h: f.alto };
+    default: { // cuadrado, triangulo, linea: la caja entre inicio y fin del arrastre
+      const x = Math.min(f.x0, f.x1);
+      const y = Math.min(f.y0, f.y1);
+      return { x, y, w: Math.abs(f.x1 - f.x0), h: Math.abs(f.y1 - f.y0) };
+    }
+  }
+}
+
+// El punto esta dentro de la caja? (con margen para figuras delgadas)
+function dentroDeCaja(p, c, margen = 6) {
+  return p.x >= c.x - margen && p.x <= c.x + c.w + margen &&
+         p.y >= c.y - margen && p.y <= c.y + c.h + margen;
+}
+
+// El punto esta sobre el tirador (esquina inferior derecha de la seleccion)?
+function enTirador(f, p) {
+  const c = cajaDeFigura(f);
+  const pl = puntoLocal(f, p);
+  return Math.abs(pl.x - (c.x + c.w)) <= 12 && Math.abs(pl.y - (c.y + c.h)) <= 12;
+}
+
+// El punto esta sobre la manija de rotacion (el circulo arriba del marco)?
+function enManijaRotacion(f, p) {
+  const c = cajaDeFigura(f);
+  const pl = puntoLocal(f, p);
+  return Math.hypot(pl.x - (c.x + c.w / 2), pl.y - (c.y - 24)) <= 12;
+}
+
+// Rota un punto alrededor de un centro dado, cierto angulo (en radianes)
+function rotarPunto(p, cx, cy, angulo) {
+  const cos = Math.cos(angulo);
+  const sin = Math.sin(angulo);
+  const dx = p.x - cx;
+  const dy = p.y - cy;
+  return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos };
+}
+
+// Traduce un punto del canvas al marco "local" de la figura:
+// le deshace la rotacion, para poder comparar contra la caja sin rotar
+function puntoLocal(f, p) {
+  if (!f.rot) return p;
+  const c = cajaDeFigura(f);
+  return rotarPunto(p, c.x + c.w / 2, c.y + c.h / 2, -f.rot);
+}
+
+// Desplaza todos los puntos que definen la figura
+function moverFigura(f, dx, dy) {
+  if (f.tipo === 'pincel' || f.tipo === 'borrador') {
+    f.puntos.forEach((p) => { p.x += dx; p.y += dy; });
+    return;
+  }
+  f.x0 += dx;
+  f.y0 += dy;
+  if (f.x1 !== undefined) { f.x1 += dx; f.y1 += dy; }
+}
+
+// Estira la figura arrastrando su esquina inferior derecha:
+// la esquina superior izquierda de la caja queda fija y todo
+// lo demas se escala proporcionalmente respecto a ella
+function escalarFigura(f, dx, dy) {
+  const c = cajaDeFigura(f);
+  if ((c.w > 1 && c.w + dx < 15) || (c.h > 1 && c.h + dy < 15)) return; // tamano minimo
+  const sx = c.w > 1 ? (c.w + dx) / c.w : 1;
+  const sy = c.h > 1 ? (c.h + dy) / c.h : 1;
+  const ex = (x) => c.x + (x - c.x) * sx;
+  const ey = (y) => c.y + (y - c.y) * sy;
+
+  if (f.tipo === 'pincel' || f.tipo === 'borrador') {
+    f.puntos.forEach((p) => { p.x = ex(p.x); p.y = ey(p.y); });
+    return;
+  }
+  if (f.tipo === 'imagen') {
+    f.x0 = ex(f.x0);
+    f.y0 = ey(f.y0);
+    f.ancho *= sx;
+    f.alto *= sy;
+    return;
+  }
+  if (f.tipo === 'texto') {
+    f.tam = Math.max(10, Math.round((f.tam || 22) * sy)); // el texto escala su letra
+    return;
+  }
+  f.x0 = ex(f.x0);
+  f.y0 = ey(f.y0);
+  if (f.x1 !== undefined) { f.x1 = ex(f.x1); f.y1 = ey(f.y1); }
 }
 
 // Dibuja UNA figura segun su tipo
 function dibujarFigura(f) {
+  ctx.save();
+
+  // Si la figura esta rotada, giro el "papel" alrededor de su centro,
+  // la dibujo normal, y el ctx.restore() del final endereza el papel.
+  // Asi la rotacion funciona para TODOS los tipos sin tocar su geometria.
+  if (f.rot) {
+    const c = cajaDeFigura(f);
+    ctx.translate(c.x + c.w / 2, c.y + c.h / 2);
+    ctx.rotate(f.rot);
+    ctx.translate(-(c.x + c.w / 2), -(c.y + c.h / 2));
+  }
+
   ctx.strokeStyle = '#1d4ed8';
   ctx.fillStyle = '#1d4ed8';
   ctx.lineWidth = 2;
@@ -541,7 +772,7 @@ function dibujarFigura(f) {
       ctx.stroke();
       break;
     case 'texto':
-      ctx.font = '22px sans-serif';
+      ctx.font = (f.tam || 22) + 'px sans-serif'; // tam cambia al estirar con la mano
       ctx.fillText(f.texto, f.x0, f.y0);
       break;
     case 'imagen': {
@@ -556,4 +787,6 @@ function dibujarFigura(f) {
       break;
     }
   }
+
+  ctx.restore();
 }

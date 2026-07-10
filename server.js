@@ -49,6 +49,15 @@ io.on('connection', (socket) => {
     socket.broadcast.emit('figura', figura);
   });
 
+  // ---- Pizarra: el prof movio o redimensiono una figura existente ----
+  // Se actualiza tambien en el historial, para que quien entre tarde
+  // la reciba ya en su posicion y tamano finales
+  socket.on('figura-editada', (figura) => {
+    const indice = figuras.findIndex((f) => f.id === figura.id);
+    if (indice !== -1) figuras[indice] = figura;
+    socket.broadcast.emit('figura-editada', figura);
+  });
+
   // ---- Chat ----
   socket.on('chat', (texto) => {
     const usuario = usuarios[socket.id];
